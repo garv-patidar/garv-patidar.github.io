@@ -1,0 +1,57 @@
+---
+import { getImage, Image } from 'astro:assets';
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Gallery from '../../components/Gallery.astro';
+import Name from '../../components/Name.astro';
+import Video from '../../components/Video.astro';
+import { getProjects, url } from '../../lib/content';
+
+export async function getStaticPaths() {
+  const projects = await getProjects();
+  return projects.map((p, i) => ({ params: { id: p.id }, props: { p, next: projects[(i + 1) % projects.length] } }));
+}
+const { p, next } = Astro.props;
+const { Content } = await render(p.entry);
+const hero = p.cutout ?? p.photos[0]?.src;
+const share = p.photos[0] && (await getImage({ src: p.photos[0].src, width: 1200, height: 630, fit: 'cover', format: 'jpg' }));
+const making = p.making.length > 0 || p.makingVideo;
+// Only what this project has gets a link and a section.
+const jump = [
+  p.finalVideo && ['#video', 'Video'],
+  p.photos.length && ['#photos', `${p.photos.length} ${p.photos.length === 1 ? 'photo' : 'photos'}`],
+  p.demoVideo && ['#demo', 'Demo video'],
+  making && ['#making', 'How I made it'],
+  p.more.length && ['#more', p.moreTitle],
+].filter(Boolean) as string[][];
+---
+<Base title={p.title} description={p.summary} image={share?.src} article page="project" ink={p.ink}>
+  <article>
+    <header class="hero" style={`--c:${p.color}`} data-ink={p.ink}>
+      <h1><Name title={p.title} /></h1>
+      {hero && <Image src={hero} alt={p.title} class={p.cutout ? 'cut' : 'framed'} width={1500} loading="eager" />}
+      <p class="jump">{jump.map(([to, label]) => <a href={to}>{label}</a>)}</p>
+    </header>
+    <div class="intro">
+      <p class="summary">{p.summary}</p>
+      <div class="prose"><Content />{p.when && <p>{p.when}</p>}</div>
+    </div>
+    {p.finalVideo && <section id="video"><h2>See it working</h2><Video url={p.finalVideo} title={`${p.title}, finished`} /></section>}
+    {p.photos.length > 0 && <section id="photos"><h2>Photos</h2><Gallery photos={p.photos} /></section>}
+    {p.demoVideo && <section id="demo"><h2>Demo video</h2><Video url={p.demoVideo} title={`${p.title}, demo`} /></section>}
+    {making && (
+      <section id="making">
+        <h2>How I made it</h2>
+        {p.making.length > 0 && <Gallery photos={p.making} captions />}
+        {p.makingVideo && <Video url={p.makingVideo} title={`${p.title}, being made`} />}
+      </section>
+    )}
+    {p.more.length > 0 && <section id="more"><h2>{p.moreTitle}</h2><Gallery photos={p.more} /></section>}
+  </article>
+  {next.id !== p.id && (
+    <a class="next" href={url(`/projects/${next.id}/`)} style={`--c:${next.color}`} data-ink={next.ink}>
+      <span>Next project</span><b>{next.title}</b>
+      {(next.cutout ?? next.photos[0]?.src) && <Image src={next.cutout ?? next.photos[0].src} alt="" width={700} />}
+    </a>
+  )}
+</Base>

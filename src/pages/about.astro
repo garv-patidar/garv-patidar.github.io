@@ -1,0 +1,19 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import all from '../assets/all-projects.jpg';
+import jigsaw from '../assets/using-the-jigsaw.jpg';
+import { site } from '../site.config';
+---
+<Base title="About" description={`About ${site.name}.`}>
+  <div class="reading">
+    <h1>About</h1>
+    <Image src={all} alt={`${site.name} with seven finished projects on a glass table`} width={1280} loading="eager" />
+    <div class="prose">
+      <!-- Change this text to say what you want people to know. -->
+      <p>I'm {site.name}. I build machines and models from cardboard, hardboard, sticks, syringes and motors.</p>
+      <p>This site keeps them all in one place, with the photos, the videos and how each one was made.</p>
+    </div>
+    <Image src={jigsaw} alt={`${site.name} cutting a part with a green jigsaw`} width={960} class="narrow" />
+  </div>
+</Base>

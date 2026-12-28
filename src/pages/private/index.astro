@@ -1,0 +1,68 @@
+---
+import fs from 'node:fs';
+import Base from '../../layouts/Base.astro';
+import { url } from '../../lib/content';
+const ready = fs.existsSync('public/private.json');
+---
+<Base title="Private" noindex>
+  <div class="reading private">
+    <h1>Private</h1>
+    {ready ? (
+      <>
+        <form class="lock" data-src={url('/private.json')}>
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required />
+          <button>Unlock</button>
+          <p role="alert"></p>
+        </form>
+        <div class="unlocked" hidden></div>
+      </>
+    ) : <p>Nothing is locked here yet. The steps are in README.md, under "The private section".</p>}
+  </div>
+</Base>
+<script>
+  const form = document.querySelector<HTMLFormElement>('.lock');
+  const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = form.querySelector('input')!, button = form.querySelector('button')!, note = form.querySelector('[role=alert]')!;
+    button.disabled = true;
+    note.textContent = '';
+    let box;
+    try {
+      const reply = await fetch(form.dataset.src!);
+      if (!reply.ok) throw new Error();
+      box = await reply.json();
+    } catch {
+      note.textContent = "Couldn't load the private section. Check your connection and try again.";
+      button.disabled = false;
+      return;
+    }
+    try {
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(input.value.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(box.salt), iterations: box.iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(box.iv) }, key, bytes(box.data));
+      const sections: { title: string; html: string }[] = JSON.parse(new TextDecoder().decode(plain));
+      const out = document.querySelector<HTMLElement>('.unlocked')!;
+      for (const s of sections) {
+        const section = document.createElement('section'), h = document.createElement('h2'), body = document.createElement('div');
+        h.textContent = s.title;
+        body.className = 'prose';
+        body.innerHTML = s.html;
+        section.append(h, body);
+        out.append(section);
+      }
+      const again = document.createElement('button');
+      again.className = 'relock';
+      again.textContent = 'Lock again';
+      again.onclick = () => location.reload();
+      out.append(again);
+      out.hidden = false;
+      form.remove();
+    } catch {
+      note.textContent = "That password didn't work. Try again.";
+      button.disabled = false;
+      input.select();
+    }
+  });
+</script>

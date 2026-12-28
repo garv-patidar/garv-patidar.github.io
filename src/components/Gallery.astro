@@ -1,0 +1,22 @@
+---
+import { getImage } from 'astro:assets';
+import type { Photo } from '../lib/content';
+interface Props { photos: Photo[]; captions?: boolean }
+const { photos, captions = false } = Astro.props;
+const items = await Promise.all(photos.map(async (p) => ({
+  ...p,
+  ratio: p.src.width / p.src.height,
+  small: await getImage({ src: p.src, width: Math.min(900, p.src.width), format: 'webp' }),
+  big: await getImage({ src: p.src, width: Math.min(1800, p.src.width), format: 'webp' }),
+})));
+---
+<ul class="gallery">
+  {items.map((p) => (
+    <li style={`--r:${p.ratio.toFixed(3)}`}>
+      <a href={p.big.src} data-photo data-caption={p.caption}>
+        <img src={p.small.src} alt={p.caption} width={p.small.attributes.width} height={p.small.attributes.height} loading="lazy" decoding="async" />
+      </a>
+      {captions && <p>{p.caption}</p>}
+    </li>
+  ))}
+</ul>

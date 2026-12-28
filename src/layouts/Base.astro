@@ -1,0 +1,93 @@
+---
+import '@fontsource-variable/big-shoulders/opsz.css';
+import '@fontsource-variable/hanken-grotesk/wght.css';
+import '../styles/global.css';
+import fs from 'node:fs';
+import { site } from '../site.config';
+import { url } from '../lib/content';
+
+interface Props { title?: string; description?: string; image?: string; article?: boolean; page?: string; ink?: string; noindex?: boolean }
+const { title, description = site.description, image, article = false, page = '', ink = 'light', noindex = false } = Astro.props;
+// The Private link appears on the published site once something has been locked.
+const hasPrivate = import.meta.env.DEV || fs.existsSync('public/private.json');
+const nav = [['Projects', '/projects/'], ['Blog', '/blog/'], ['About', '/about/'], ...(hasPrivate ? [['Private', '/private/']] : [])];
+const here = Astro.url.pathname;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#141518" />
+    <title>{title ? `${title} | ${site.name}` : site.name}</title>
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={new URL(here, Astro.site)} />
+    <link rel="icon" type="image/svg+xml" href={url('/favicon.svg')} />
+    <link rel="alternate" type="application/rss+xml" title={site.name} href={url('/rss.xml')} />
+    <meta property="og:title" content={title ?? site.name} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
+    {image && <meta property="og:image" content={new URL(image, Astro.site)} />}
+    {image && <meta name="twitter:card" content="summary_large_image" />}
+  </head>
+  <body class={page} data-ink={ink}>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-head">
+      <a class="site-name" href={url('/')}>{site.name}</a>
+      <nav aria-label="Main">
+        {nav.map(([label, path]) => <a href={url(path)} aria-current={here.startsWith(url(path)) ? 'page' : undefined}>{label}</a>)}
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    {page !== 'home' && (
+      <footer class="site-foot">
+        <span>{site.name}</span>
+        {site.links.map((l) => <a href={l.href}>{l.label}</a>)}
+      </footer>
+    )}
+    <dialog class="lightbox" aria-label="Photo">
+      <img alt="" />
+      <p></p>
+      <button type="button" data-go="-1" aria-label="Previous photo">←</button>
+      <button type="button" data-go="1" aria-label="Next photo">→</button>
+      <button type="button" data-close>Close</button>
+    </dialog>
+    <script>
+      // Instagram tells us how tall each embedded post is, so nothing gets cut off.
+      addEventListener('message', (e) => {
+        if (e.origin !== 'https://www.instagram.com') return;
+        let msg;
+        try { msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+        const height = Number(msg?.details?.height);
+        if (msg?.type !== 'MEASURE' || !(height > 100 && height < 3000)) return;
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.instagram iframe'))
+          if (frame.contentWindow === e.source) frame.style.height = `${height}px`;
+      });
+
+      // Photos open large, with the rest of the page's photos a click away.
+      const box = document.querySelector<HTMLDialogElement>('.lightbox')!;
+      const big = box.querySelector('img')!;
+      const photos = [...document.querySelectorAll<HTMLAnchorElement>('[data-photo]')];
+      let at = 0;
+      const show = (i: number) => {
+        at = (i + photos.length) % photos.length;
+        big.src = photos[at].href;
+        big.alt = photos[at].dataset.caption ?? '';
+        box.querySelector('p')!.textContent = big.alt;
+      };
+      photos.forEach((a, i) => a.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        show(i);
+        box.showModal();
+      }));
+      box.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => show(at + Number(b.dataset.go))));
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') show(at + 1);
+        if (e.key === 'ArrowLeft') show(at - 1);
+      });
+      box.addEventListener('click', (e) => { if (e.target === box || (e.target as HTMLElement).closest('[data-close]')) box.close(); });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+---
+import fs from 'node:fs';
+import { parseVideo } from '../lib/video.mjs';
+import { url as withBase } from '../lib/content';
+interface Props { url: string; title: string }
+const { url, title } = Astro.props;
+const video = parseVideo(url);
+if (!video) throw new Error(`"${url}" isn't an Instagram or YouTube link, or a /videos/ file.`);
+// A picture with the same name as the video is used as its cover.
+const cover = url.replace(/\.\w+$/, '.jpg');
+const poster = video.kind === 'file' && fs.existsSync(`public${cover}`) ? withBase(cover) : undefined;
+---
+<figure class={`video ${video.kind}`}>
+  {video.kind === 'file'
+    ? <video src={withBase(url)} {poster} controls playsinline preload="none" aria-label={title}></video>
+    : <iframe src={video.src} {title} loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture; web-share" allowfullscreen></iframe>}
+</figure>

@@ -1,0 +1,113 @@
+---
+import { getImage, Image } from 'astro:assets';
+import fs from 'node:fs';
+import Base from '../layouts/Base.astro';
+import Name from '../components/Name.astro';
+import { getProjects, url } from '../lib/content';
+import { site } from '../site.config';
+
+const isFile = (v?: string) => (v?.startsWith('/videos/') ? v : undefined);
+const poster = (v: string) => { const p = v.replace(/\.\w+$/, '.jpg'); return fs.existsSync(`public${p}`) ? url(p) : undefined; };
+const projects = await Promise.all((await getProjects()).map(async (p) => ({
+  ...p,
+  video: isFile(p.finalVideo) ?? isFile(p.demoVideo),
+  steps: await Promise.all(p.making.map(async (m) => ({ caption: m.caption, src: (await getImage({ src: m.src, width: Math.min(1300, m.src.width), format: 'webp' })).src }))),
+})));
+---
+<Base page="home" ink={projects[0]?.ink}>
+  <h1 class="sr">Projects by {site.name}</h1>
+  <div class="stage">
+    {projects.map((p, i) => (
+      <section class:list={['scene', { on: i === 0 }]} style={`--c:${p.color}`} data-ink={p.ink} aria-label={p.title}>
+        <h2><a href={url(`/projects/${p.id}/`)}><Name title={p.title} /></a></h2>
+        <div class="view on" data-view="finished">
+          <a href={url(`/projects/${p.id}/`)} tabindex="-1" aria-hidden="true">
+            {p.cutout
+              ? <Image src={p.cutout} alt="" class="cut" width={1500} loading={i ? 'lazy' : 'eager'} />
+              : p.photos[0] && <Image src={p.photos[0].src} alt="" class="framed" width={1300} loading={i ? 'lazy' : 'eager'} />}
+          </a>
+        </div>
+        {p.video && <div class="view" data-view="video"><video class="framed" data-src={url(p.video)} poster={poster(p.video)} muted loop playsinline controls preload="none" aria-label={`Video of the ${p.title.toLowerCase()}`}></video></div>}
+        {p.steps.length > 0 && (
+          <div class="view" data-view="making" data-steps={JSON.stringify(p.steps)}>
+            <button type="button" class="step" aria-label="Next making photo"><img class="framed" alt="" /></button>
+            <p class="step-note" aria-live="polite"></p>
+          </div>
+        )}
+        <div class="about">
+          <p>{p.summary}</p>
+          <a class="open" href={url(`/projects/${p.id}/`)}>Open project</a>
+        </div>
+        {(p.video || p.steps.length > 0) && (
+          <div class="views">
+            <button type="button" data-show="finished" aria-pressed="true">Finished</button>
+            {p.video && <button type="button" data-show="video" aria-pressed="false">Video</button>}
+            {p.steps.length > 0 && <button type="button" data-show="making" aria-pressed="false">Making</button>}
+          </div>
+        )}
+      </section>
+    ))}
+    <div class="deck">
+      {projects.map((p, i) => (
+        <button type="button" data-go={i} style={`--c:${p.color}`} aria-label={p.title} aria-pressed={i === 0 ? 'true' : 'false'}>
+          {(p.cutout ?? p.photos[0]?.src) && <Image src={p.cutout ?? p.photos[0].src} alt="" width={200} loading="eager" />}
+        </button>
+      ))}
+    </div>
+  </div>
+</Base>
+<script>
+  const scenes = [...document.querySelectorAll<HTMLElement>('.scene')];
+  const chips = [...document.querySelectorAll<HTMLButtonElement>('.deck button')];
+  let at = 0;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const step = (view: HTMLElement, by: number) => {
+    const steps = JSON.parse(view.dataset.steps!);
+    const n = ((Number(view.dataset.n ?? 0) + by) + steps.length) % steps.length;
+    view.dataset.n = String(n);
+    const img = view.querySelector('img')!;
+    img.src = steps[n].src;
+    img.alt = steps[n].caption;
+    view.querySelector('.step-note')!.textContent = `${steps[n].caption} (${n + 1} of ${steps.length}) →`;
+  };
+  const show = (scene: HTMLElement, name: string) => {
+    scene.querySelectorAll<HTMLElement>('.view').forEach((v) => {
+      const on = v.dataset.view === name;
+      v.classList.toggle('on', on);
+      const video = v.querySelector('video');
+      if (video && on) { video.src ||= video.dataset.src!; if (!calm) video.play().catch(() => {}); }
+      if (video && !on) video.pause();
+      if (on && v.dataset.steps) step(v, 0);
+    });
+    scene.querySelectorAll('[data-show]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.show === name)));
+  };
+  const go = (to: number) => {
+    const next = (to + scenes.length) % scenes.length;
+    if (next === at) return;
+    const dir = to > at ? 1 : -1;
+    show(scenes[at], 'finished');
+    scenes.forEach((s, i) => { s.classList.toggle('was', i === at); s.classList.toggle('on', i === next); s.style.setProperty('--dir', String(dir)); });
+    chips.forEach((c, i) => c.setAttribute('aria-pressed', String(i === next)));
+    document.body.dataset.ink = scenes[next].dataset.ink;
+    at = next;
+  };
+  chips.forEach((c, i) => c.addEventListener('click', () => go(i)));
+  scenes.forEach((scene) => {
+    scene.querySelectorAll<HTMLElement>('[data-show]').forEach((b) => b.addEventListener('click', () => show(scene, b.dataset.show!)));
+    scene.querySelector('.step')?.addEventListener('click', (e) => step((e.currentTarget as HTMLElement).closest<HTMLElement>('.view')!, 1));
+  });
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('video')) return;
+    if (e.key === 'ArrowRight') go(at + 1);
+    if (e.key === 'ArrowLeft') go(at - 1);
+  });
+  // Swipe on phones.
+  let x = 0, y = 0;
+  const stage = document.querySelector('.stage')!;
+  stage.addEventListener('touchstart', (e) => { const t = (e as TouchEvent).touches[0]; x = t.clientX; y = t.clientY; }, { passive: true });
+  stage.addEventListener('touchend', (e) => {
+    const t = (e as TouchEvent).changedTouches[0], dx = t.clientX - x;
+    if (!(e.target as HTMLElement).closest('video') && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(t.clientY - y)) go(at + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+</script>

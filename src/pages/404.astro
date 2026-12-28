@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro';
+import { url } from '../lib/content';
+---
+<Base title="Page not found">
+  <div class="reading">
+    <h1>This page doesn't exist</h1>
+    <p>The link may be old or mistyped. Try <a href={url('/projects/')}>the projects</a> or <a href={url('/blog/')}>the blog</a>.</p>
+  </div>
+</Base>

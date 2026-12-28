@@ -1,0 +1,51 @@
+---
+import { getImage, Image } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import { getProjects, url } from '../../lib/content';
+
+const projects = await Promise.all((await getProjects()).map(async (p) => ({
+  ...p,
+  layers: await Promise.all([...p.making, ...p.photos].slice(0, 9).map(async (m) => (await getImage({ src: m.src, width: Math.min(1000, m.src.width), format: 'webp' })).src)),
+})));
+---
+<Base title="Projects" description="Every project in one place." page="projects">
+  <h1 class="sr">Projects</h1>
+  <div class="wall">
+    {projects.map((p) => (
+      <a class="tile" href={url(`/projects/${p.id}/`)} style={`--c:${p.color}`} data-ink={p.ink} data-layers={JSON.stringify(p.layers)}>
+        {(p.cutout ?? p.photos[0]?.src) && <Image class="cut" src={p.cutout ?? p.photos[0].src} alt="" width={1100} />}
+        <img class="layer" alt="" hidden />
+        <span class="ticks" aria-hidden="true">{[0, ...p.layers].map(() => <i />)}</span>
+        <span class="cap"><b>{p.title}</b><span>{p.summary}</span></span>
+      </a>
+    ))}
+  </div>
+</Base>
+<script>
+  // Moving the pointer across a tile goes through that project's photos.
+  let reset = () => {};
+  if (matchMedia('(hover: hover)').matches)
+    document.querySelectorAll<HTMLElement>('.tile').forEach((tile) => {
+      const layers: string[] = JSON.parse(tile.dataset.layers!);
+      const img = tile.querySelector<HTMLImageElement>('.layer')!;
+      const ticks = [...tile.querySelectorAll('.ticks i')];
+      let now = 0;
+      const back = () => set(0);
+      const set = (n: number) => {
+        if (n === now) return;
+        now = n;
+        tile.classList.toggle('photo', n > 0);
+        img.hidden = n === 0;
+        if (n) img.src = layers[n - 1];
+        ticks.forEach((t, i) => t.classList.toggle('on', i === n));
+      };
+      ticks[0]?.classList.add('on');
+      tile.addEventListener('pointerenter', () => layers.forEach((src) => { new Image().src = src; }), { once: true });
+      tile.addEventListener('pointermove', (e) => {
+        if (reset !== back) { reset(); reset = back; }
+        const box = tile.getBoundingClientRect();
+        set(Math.max(0, Math.min(layers.length, Math.floor(((e.clientX - box.left) / box.width) * (layers.length + 1)))));
+      });
+      tile.addEventListener('pointerleave', back);
+    });
+</script>

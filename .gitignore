@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+.claude/
+.DS_Store
+# Never publish the unlocked private notes.
+/private/
